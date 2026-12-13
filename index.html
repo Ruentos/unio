@@ -125,7 +125,6 @@
     <button data-l="0">Facile</button>
     <button data-l="1">Moyen</button>
     <button data-l="2">Difficile</button>
-    <button id="newBtn">＋ Nouvelle</button>
   </div>
 </div>
 
@@ -418,12 +417,13 @@
       $('winText').textContent = first ? 'Reviens demain pour un nouveau plateau.' : 'Déjà réussi aujourd\'hui : ce temps ne change pas ta série.';
     } else {
       $('winTitle').textContent = 'Une seule tuile !';
-      $('winText').textContent = `Niveau ${LEVELS[store.level].name}.`;
+      $('winText').textContent = `Niveau ${LEVELS[store.level].name}. Une nouvelle grille t'attend.`;
     }
     $('wTime').textContent = fmt(elapsed);
     $('wHelp').textContent = undos + hints;
     $('wStreak').textContent = streak;
     say('Bien joué !');
+    $('winOk').textContent = mode === 'free' ? 'Partie suivante' : 'Continuer';
     setTimeout(() => $('winDlg').showModal(), 450);
   }
   async function share() {
@@ -478,7 +478,7 @@
     const t = e.target.closest('.tile'); if (!t || finished || drag) return;
     e.preventDefault();
     drag = { idx: +t.dataset.idx, x: e.clientX, y: e.clientY, el: t, moving: false };
-    board.setPointerCapture(e.pointerId);
+    try { board.setPointerCapture(e.pointerId); } catch {}
   });
   board.addEventListener('pointermove', e => {
     if (!drag) return;
@@ -530,10 +530,11 @@
   $('undoBtn').onclick = undo;
   $('resetBtn').onclick = reset;
   $('hintBtn').onclick = hint;
-  $('newBtn').onclick = startFree;
   $('helpBtn').onclick = () => $('helpDlg').showModal();
   $('helpOk').onclick = () => { $('helpDlg').close(); store.seenHelp = true; save(); };
-  $('winOk').onclick = () => $('winDlg').close();
+  $('winOk').onclick = () => { if (mode === 'free' && finished) startFree(); $('winDlg').close(); };
+  // In free play, closing the win screen (button or Back) starts the next board right away.
+  $('winDlg').addEventListener('close', () => { if (mode === 'free' && finished) startFree(); });
   $('shareBtn').onclick = share;
   function setTab(m) {
     $('tabDaily').classList.toggle('on', m === 'daily');
