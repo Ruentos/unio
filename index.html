@@ -1,0 +1,565 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Unio</title>
+<meta name="claude:search" content="Unio est un casse-tête de chiffres : on fait glisser une tuile sur sa voisine quand elles portent le même nombre, elles s'additionnent, et il faut finir avec une seule tuile. Défi du jour et parties libres en trois niveaux, sur un plateau vert menthe avec des tuiles corail. Jeu de fusion de nombres, logique et calcul mental.">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#E7F4EC">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Unio">
+<style>
+  :root {
+    --bg: #E7F4EC; --card: #FFFFFF; --ink: #14302A; --muted: #55706A;
+    --line: #CFE5D8; --accent: #F0644A; --board: #D3EADD; --radius: 14px;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: var(--bg); color: var(--ink);
+    font-family: ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    display: flex; flex-direction: column; align-items: center;
+    padding: env(safe-area-inset-top) 16px env(safe-area-inset-bottom);
+    overscroll-behavior: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+  }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  [hidden] { display: none !important; }
+  .wrap { width: 100%; max-width: 460px; }
+
+  header { display: flex; align-items: center; justify-content: space-between; padding: 14px 0 6px; }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .brand h1 { font-size: 26px; margin: 0; letter-spacing: -0.02em; }
+  .logo { width: 34px; height: 34px; border-radius: 10px; background: var(--accent); color: #fff; display: grid; place-items: center; font-weight: 800; }
+  .icon-btn { background: var(--card); border: 1px solid var(--line); border-radius: 10px; width: 44px; height: 44px; font-size: 18px; font-weight: 700; }
+
+  .tabs { display: flex; gap: 6px; background: var(--board); padding: 4px; border-radius: 12px; margin: 6px 0 12px; }
+  .tabs button { flex: 1; border: 0; background: transparent; padding: 10px 0; border-radius: 9px; font-weight: 600; color: var(--muted); }
+  .tabs button.on { background: var(--card); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+
+  .status { display: flex; justify-content: space-between; align-items: end; margin-bottom: 10px; }
+  .goal { font-size: 15px; color: var(--muted); }
+  .goal b { display: block; font-size: 30px; color: var(--ink); line-height: 1.1; }
+  .stats { text-align: right; font-size: 14px; color: var(--muted); line-height: 1.5; }
+  .stats strong { color: var(--ink); font-variant-numeric: tabular-nums; }
+
+  .board { position: relative; width: 100%; aspect-ratio: 1; background: var(--board); border-radius: 18px; touch-action: none; container-type: inline-size; }
+  #inner { position: absolute; inset: 6px; }
+  .cell { position: absolute; border-radius: var(--radius); background: rgba(255,255,255,.45); }
+  .tile {
+    position: absolute; border-radius: var(--radius); display: grid; place-items: center;
+    font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -0.02em;
+    transition: left .16s ease, top .16s ease, transform .16s ease, background-color .2s;
+    box-shadow: 0 3px 0 rgba(20,48,42,.18);
+  }
+  .tile.target { outline: 4px solid var(--ink); outline-offset: -4px; transform: scale(1.04); }
+  .tile.sel { transform: scale(1.08); outline: 3px solid var(--ink); outline-offset: -3px; }
+  .tile.hint { animation: glow 1s ease 2; }
+  .tile.pop { animation: pop .22s ease; }
+  .tile.shake { animation: shake .28s ease; }
+  .tile.last { box-shadow: 0 0 0 4px #fff, 0 6px 18px rgba(240,100,74,.45); }
+  @keyframes pop { 50% { transform: scale(1.18); } }
+  @keyframes shake { 25% { transform: translateX(-6%); } 75% { transform: translateX(6%); } }
+  @keyframes glow { 50% { transform: scale(1.1); box-shadow: 0 0 0 4px var(--ink); } }
+  @media (prefers-reduced-motion: reduce) { .tile { transition: none; } .tile.pop, .tile.shake, .tile.hint { animation: none; } }
+
+  .hint-line { text-align: center; color: var(--muted); font-size: 14px; min-height: 22px; margin: 12px 0 6px; }
+  .hint-line.warn { color: #B4361F; font-weight: 600; }
+  .controls { display: flex; gap: 8px; }
+  .controls button { flex: 1; min-height: 46px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; font-weight: 600; font-size: 15px; }
+  .controls button:disabled { opacity: .4; }
+  .levels { display: flex; gap: 6px; justify-content: center; margin-top: 12px; }
+  .levels button { border: 1px solid var(--line); background: var(--card); border-radius: 99px; padding: 8px 14px; font-size: 14px; color: var(--muted); min-height: 40px; }
+  .levels button.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+
+  dialog { border: 0; border-radius: 20px; padding: 26px 22px 20px; width: min(92vw, 380px); background: var(--card); color: var(--ink); box-shadow: 0 20px 60px rgba(0,0,0,.25); }
+  dialog::backdrop { background: rgba(20,48,42,.45); }
+  dialog h2 { margin: 0 0 6px; font-size: 22px; }
+  dialog p { margin: 8px 0; line-height: 1.5; font-size: 15px; }
+  .demo { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 12px 0; font-weight: 800; }
+  .demo span { width: 44px; height: 44px; border-radius: 10px; display: grid; place-items: center; }
+  .big-stats { display: flex; gap: 8px; margin: 16px 0; }
+  .big-stats div { flex: 1; background: var(--bg); border-radius: 12px; padding: 10px 4px; text-align: center; }
+  .big-stats b { display: block; font-size: 22px; }
+  .big-stats small { color: var(--muted); font-size: 12px; }
+  .dlg-actions { display: flex; gap: 8px; margin-top: 14px; }
+  .dlg-actions button { flex: 1; min-height: 46px; border-radius: 12px; font-weight: 700; border: 1px solid var(--line); background: var(--card); }
+  .dlg-actions button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .toast { position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: var(--ink); color: #fff; padding: 10px 16px; border-radius: 99px; font-size: 14px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  .toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand"><div class="logo">1</div><h1>Unio</h1></div>
+    <button class="icon-btn" id="helpBtn" aria-label="Règles">?</button>
+  </header>
+
+  <nav class="tabs">
+    <button id="tabDaily" class="on">Défi du jour</button>
+    <button id="tabFree">Partie libre</button>
+  </nav>
+
+  <section class="status">
+    <div class="goal">Il reste<b id="left">0 tuiles</b></div>
+    <div class="stats">
+      <div>Temps <strong id="time">0:00</strong></div>
+      <div>Coups <strong id="moves">0</strong></div>
+    </div>
+  </section>
+
+  <div class="board" id="board" aria-label="Plateau"><div id="inner"></div></div>
+  <div class="hint-line" id="msg">Glisse une tuile sur sa voisine identique.</div>
+
+  <div class="controls">
+    <button id="undoBtn">↶ Annuler</button>
+    <button id="hintBtn">💡 Indice</button>
+    <button id="resetBtn">⟲ Repartir</button>
+  </div>
+  <div class="levels" id="levels" hidden>
+    <button data-l="0">Facile</button>
+    <button data-l="1">Moyen</button>
+    <button data-l="2">Difficile</button>
+    <button id="newBtn">＋ Nouvelle</button>
+  </div>
+</div>
+
+<dialog id="helpDlg">
+  <h2>Comment jouer</h2>
+  <p>Fais <b>glisser</b> une tuile sur sa voisine (haut, bas, gauche, droite) quand elles portent <b>le même nombre</b>. Elles fusionnent et s'additionnent.</p>
+  <div class="demo"><span style="background:#FFD9CF">6</span>+<span style="background:#FFD9CF">6</span>→<span style="background:#F79C86;color:#fff">12</span></div>
+  <p>La case de départ devient vide : les tuiles ne bougent pas et ne se touchent pas en diagonale.</p>
+  <p>Tu gagnes quand il ne reste <b>qu'une seule tuile</b>. Attention à ne pas isoler un nombre sans partenaire !</p>
+  <p>Tu peux aussi toucher deux tuiles l'une après l'autre.</p>
+  <div class="dlg-actions"><button class="primary" id="helpOk">C'est parti</button></div>
+</dialog>
+
+<dialog id="winDlg">
+  <h2 id="winTitle">Bravo !</h2>
+  <p id="winText"></p>
+  <div class="big-stats">
+    <div><b id="wTime">0:00</b><small>temps</small></div>
+    <div><b id="wHelp">0</b><small>annulations + indices</small></div>
+    <div><b id="wStreak">0</b><small>jours d'affilée</small></div>
+  </div>
+  <div class="dlg-actions">
+    <button id="shareBtn">Partager</button>
+    <button class="primary" id="winOk">Continuer</button>
+  </div>
+</dialog>
+<div class="toast" id="toast"></div>
+
+<script>
+{
+  const $ = id => document.getElementById(id);
+  const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+  const fmt = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  function rngFrom(seed) {
+    return () => {
+      seed |= 0; seed = seed + 0x6D2B79F5 | 0;
+      let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
+  function todayNumber() {
+    const d = new Date();
+    return Math.floor((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - Date.UTC(2026, 0, 1)) / 864e5) + 1;
+  }
+
+  // ---------- Generation ----------
+  // Built backwards from a single tile: a tile of value 2x splits into x and x on an empty
+  // neighbour. Replaying the splits in reverse is a valid solution, so every board is winnable.
+  const LEVELS = [
+    { name: 'Facile', size: 4, tiles: 7 },
+    { name: 'Moyen', size: 5, tiles: 10 },
+    { name: 'Difficile', size: 6, tiles: 14 },
+  ];
+  const STARTS = [192, 256, 320, 384, 448, 512, 640, 768];
+
+  function neighbours(i, size) {
+    const x = i % size, y = (i / size) | 0, out = [];
+    for (const [dx, dy] of DIRS) {
+      const nx = x + dx, ny = y + dy;
+      if (nx >= 0 && ny >= 0 && nx < size && ny < size) out.push(ny * size + nx);
+    }
+    return out;
+  }
+  function build(size, tiles, rng) {
+    for (let attempt = 0; attempt < 500; attempt++) {
+      const g = new Array(size * size).fill(0);
+      g[Math.floor(rng() * g.length)] = STARTS[Math.floor(rng() * STARTS.length)];
+      let count = 1, recent = [g.findIndex(Boolean)];
+      while (count < tiles) {
+        const options = [];
+        g.forEach((v, i) => {
+          if (!v || v % 2 || v < 4) return;
+          for (const j of neighbours(i, size)) if (!g[j]) options.push([i, j]);
+        });
+        if (!options.length) break;
+        // Mostly keep splitting a freshly made tile, so values form chains (64, 32, 16, 8...).
+        const fresh = options.filter(([i]) => recent.includes(i));
+        const pool = fresh.length && rng() < 0.65 ? fresh : options;
+        const [i, j] = pool[Math.floor(rng() * pool.length)];
+        g[i] /= 2; g[j] = g[i]; count++;
+        recent = [i, j];
+      }
+      if (count === tiles) return g;
+    }
+    throw new Error('generation failed');
+  }
+  // Several candidates are built; the one with the most varied numbers and the most
+  // tempting wrong first moves (traps) is kept.
+  function generate(size, tiles, rng) {
+    let best = null, bestScore = -1;
+    for (let k = 0; k < 8; k++) {
+      const g = build(size, tiles, rng);
+      const distinct = new Set(g.filter(Boolean)).size;
+      let firsts = 0, traps = 0;
+      g.forEach((v, i) => {
+        if (!v) return;
+        for (const j of neighbours(i, size)) {
+          if (j < i || g[j] !== v) continue;
+          firsts++;
+          const c = g.slice(); c[j] *= 2; c[i] = 0;
+          const r = solve(c, size, 6000);
+          if (r && !r.length) traps++;
+        }
+      });
+      const score = distinct * 2 + traps * 3 + Math.min(firsts, 4);
+      if (score > bestScore) { best = g; bestScore = score; }
+    }
+    return best;
+  }
+
+  // Depth-first search used to check boards and to give hints.
+  // Returns a list of moves, [] when the board cannot be finished, or null when the search gave up.
+  function solve(g, size, limit = 250000) {
+    const seen = new Set(); let nodes = 0, gaveUp = false;
+    function rec(b) {
+      if (++nodes > limit) { gaveUp = true; return null; }
+      if (b.filter(Boolean).length === 1) return [];
+      const key = b.join(',');
+      if (seen.has(key)) return null;
+      seen.add(key);
+      for (let i = 0; i < b.length; i++) {
+        if (!b[i]) continue;
+        for (const j of neighbours(i, size)) {
+          if (b[j] !== b[i]) continue;
+          const c = b.slice(); c[j] *= 2; c[i] = 0;
+          const r = rec(c);
+          if (r) return [[i, j], ...r];
+          if (gaveUp) return null;
+        }
+      }
+      return null;
+    }
+    const r = rec(g.slice());
+    return r || (gaveUp ? null : []);
+  }
+
+  // ---------- State ----------
+  const KEY = 'unio.v1';
+  const store = (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } })();
+  store.daily ??= {}; store.streak ??= 0; store.lastDay ??= 0; store.level ??= 1; store.seenHelp ??= false;
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch {} };
+
+  const day = todayNumber();
+  let mode = 'daily', size = 5, initial = [], grid = [], history = [];
+  let tiles = new Map(), nextId = 0, selected = -1, finished = false;
+  let moves = 0, undos = 0, hints = 0, elapsed = 0, startTs = 0, timer = null;
+
+  function load(values, sz) {
+    size = sz; initial = values.slice(); nextId = 0;
+    grid = values.map(v => v ? { v, id: nextId++ } : null);
+    history = []; moves = undos = hints = 0; finished = false; selected = -1;
+    stopTimer(); elapsed = 0; startTs = 0; $('time').textContent = '0:00';
+    buildBoard(); render(true);
+    say('Glisse une tuile sur sa voisine identique.');
+  }
+  function startDaily() {
+    mode = 'daily';
+    load(generate(5, 10 + (day % 3), rngFrom(day * 104729 + 7)), 5);
+    if (store.daily[day]) say(`Défi n°${day} déjà réussi en ${fmt(store.daily[day].time)}. Tu peux le rejouer.`);
+  }
+  function startFree() {
+    mode = 'free';
+    const L = LEVELS[store.level];
+    load(generate(L.size, L.tiles, rngFrom((Math.random() * 2 ** 31) | 0)), L.size);
+  }
+
+  // ---------- Rendering ----------
+  const GAP = 2;
+  function geom(i) {
+    const w = (100 - GAP * (size - 1)) / size;
+    return { left: (i % size) * (w + GAP), top: ((i / size) | 0) * (w + GAP), w };
+  }
+  function buildBoard() {
+    const inner = $('inner'); inner.innerHTML = ''; tiles = new Map();
+    for (let i = 0; i < size * size; i++) {
+      const c = document.createElement('div'); c.className = 'cell';
+      const g = geom(i);
+      Object.assign(c.style, { left: g.left + '%', top: g.top + '%', width: g.w + '%', height: g.w + '%' });
+      inner.appendChild(c);
+    }
+  }
+  // Colour follows how many doublings a value is from the smallest on the board.
+  function colour(v) {
+    const min = Math.min(...initial.filter(Boolean));
+    const step = Math.max(0, Math.round(Math.log2(v / min)));
+    const pal = [['#FFE7E0', '#7A2A1A'], ['#FFD0C3', '#7A2A1A'], ['#FBA48E', '#FFFFFF'], ['#F0644A', '#FFFFFF'], ['#D2442D', '#FFFFFF'], ['#9E2F1E', '#FFFFFF'], ['#14302A', '#FFFFFF']];
+    return pal[Math.min(step, pal.length - 1)];
+  }
+  function render(instant) {
+    const inner = $('inner'), alive = new Set();
+    const left = grid.filter(Boolean).length;
+    grid.forEach((cell, i) => {
+      if (!cell) return;
+      alive.add(cell.id);
+      let el = tiles.get(cell.id);
+      if (!el) {
+        el = document.createElement('div'); el.className = 'tile';
+        inner.appendChild(el); tiles.set(cell.id, el);
+        if (instant) el.style.transition = 'none';
+      }
+      const g = geom(i), [bg, fg] = colour(cell.v);
+      const digits = String(cell.v).length;
+      Object.assign(el.style, {
+        left: g.left + '%', top: g.top + '%', width: g.w + '%', height: g.w + '%',
+        background: bg, color: fg, fontSize: (g.w * (digits > 2 ? 0.32 : 0.42)) + 'cqw',
+      });
+      el.textContent = cell.v;
+      el.dataset.idx = i;
+      el.classList.toggle('sel', i === selected);
+      el.classList.toggle('last', left === 1);
+      if (instant) requestAnimationFrame(() => el.style.transition = '');
+    });
+    for (const [id, el] of tiles) if (!alive.has(id)) { el.remove(); tiles.delete(id); }
+    $('left').textContent = `${left} tuile${left > 1 ? 's' : ''}`;
+    $('moves').textContent = moves;
+    $('undoBtn').disabled = !history.length || finished;
+    $('hintBtn').disabled = finished;
+  }
+
+  // ---------- Moves ----------
+  const isNeighbour = (a, b) => neighbours(a, size).includes(b);
+  function hasMove() {
+    return grid.some((c, i) => c && neighbours(i, size).some(j => grid[j] && grid[j].v === c.v));
+  }
+  // dropped: the tile was dragged by hand and already sits on its partner, so no slide.
+  function merge(a, b, dropped) {
+    if (finished || a === b || !grid[a] || !grid[b]) return false;
+    if (!isNeighbour(a, b)) { shake(a); say('Les tuiles doivent se toucher par un côté.', true); return false; }
+    if (grid[a].v !== grid[b].v) {
+      shake(a); shake(b);
+      say(`${grid[a].v} et ${grid[b].v} ne sont pas identiques.`, true);
+      return false;
+    }
+    if (!startTs) startTimer();
+    history.push(grid.map(c => c && { ...c }));
+    const src = grid[a], dst = grid[b], el = tiles.get(src.id), g = geom(b);
+    el.style.zIndex = 2;
+    if (!dropped) Object.assign(el.style, { left: g.left + '%', top: g.top + '%' });
+    grid[b] = { v: src.v + dst.v, id: dst.id }; grid[a] = null;
+    selected = -1; moves++;
+    setTimeout(() => {
+      el.remove(); tiles.delete(src.id); render();
+      const d = tiles.get(dst.id);
+      if (d) { d.classList.remove('pop'); void d.offsetWidth; d.classList.add('pop'); }
+      buzz(10);
+      if (grid.filter(Boolean).length === 1) win();
+      else if (!hasMove()) say('Plus aucune paire voisine. Annule ou repars.', true);
+      else say(' ');
+    }, dropped ? 0 : 150);
+    return true;
+  }
+  function undo() {
+    if (!history.length || finished) return;
+    grid = history.pop(); undos++; moves = Math.max(0, moves - 1); selected = -1;
+    render(); say(' ');
+  }
+  function reset() {
+    if (finished && mode === 'daily') return startDaily();
+    finished = false; history = []; selected = -1; moves = 0;
+    grid = initial.map(v => v ? { v, id: nextId++ } : null);
+    render(true); say('Plateau remis à zéro.');
+  }
+  function hint() {
+    if (finished) return;
+    const path = solve(grid.map(c => c ? c.v : 0), size);
+    if (path === null) { say('Trop de possibilités pour un indice ici : fais un coup et réessaie.'); return; }
+    if (!path.length) { say('Impossible de finir depuis ici. Annule quelques coups.', true); return; }
+    hints++;
+    const [a, b] = path[0];
+    for (const i of [a, b]) {
+      const el = tiles.get(grid[i].id);
+      el.classList.remove('hint'); void el.offsetWidth; el.classList.add('hint');
+    }
+    say(`Essaie de fusionner ces deux ${grid[a].v}.`);
+  }
+
+  // ---------- Win / share ----------
+  function win() {
+    finished = true; stopTimer(); render(); buzz([20, 40, 20]);
+    let streak = store.lastDay >= day - 1 ? store.streak : 0;
+    if (mode === 'daily') {
+      const first = !store.daily[day];
+      if (first) {
+        store.daily[day] = { time: elapsed, help: undos + hints };
+        store.streak = streak = store.lastDay === day - 1 ? store.streak + 1 : (store.lastDay === day ? store.streak : 1);
+        store.lastDay = day; save();
+      }
+      $('winTitle').textContent = `Défi n°${day} réussi !`;
+      $('winText').textContent = first ? 'Reviens demain pour un nouveau plateau.' : 'Déjà réussi aujourd\'hui : ce temps ne change pas ta série.';
+    } else {
+      $('winTitle').textContent = 'Une seule tuile !';
+      $('winText').textContent = `Niveau ${LEVELS[store.level].name}.`;
+    }
+    $('wTime').textContent = fmt(elapsed);
+    $('wHelp').textContent = undos + hints;
+    $('wStreak').textContent = streak;
+    say('Bien joué !');
+    setTimeout(() => $('winDlg').showModal(), 450);
+  }
+  async function share() {
+    const label = mode === 'daily' ? `Unio n°${day}` : `Unio · ${LEVELS[store.level].name}`;
+    const help = undos + hints;
+    const text = `${label}\n⏱ ${fmt(elapsed)} · ${moves} coups${help ? ` · ${help} aide${help > 1 ? 's' : ''}` : ' · sans aide'}`;
+    if (navigator.share) {
+      try { await navigator.share({ text }); return; } catch (e) { if (e && e.name === 'AbortError') return; }
+    }
+    try { await navigator.clipboard.writeText(text); toast('Résultat copié'); } catch { toast('Partage impossible'); }
+  }
+
+  // ---------- Helpers ----------
+  function startTimer() { startTs = Date.now(); timer = setInterval(tick, 250); }
+  function tick() { elapsed = Math.floor((Date.now() - startTs) / 1000); $('time').textContent = fmt(elapsed); }
+  function stopTimer() { if (timer) { tick(); clearInterval(timer); timer = null; } }
+  function say(t, warn) { const m = $('msg'); m.textContent = t; m.classList.toggle('warn', !!warn); }
+  function shake(i) { const el = grid[i] && tiles.get(grid[i].id); if (el) { el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); } }
+  function buzz(p) { try { navigator.vibrate && navigator.userActivation?.hasBeenActive && navigator.vibrate(p); } catch {} }
+  let tt;
+  function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(tt); tt = setTimeout(() => el.classList.remove('show'), 1800); }
+
+  // ---------- Input ----------
+  // Press and drag: the tile follows the finger and merges when dropped on an identical
+  // neighbour. A short flick toward a neighbour also works. A tap selects, a second tap merges.
+  let drag = null;
+  const board = $('board'), inner = $('inner');
+  function cellAt(x, y) {
+    const r = inner.getBoundingClientRect();
+    const px = (x - r.left) / r.width * 100, py = (y - r.top) / r.height * 100;
+    if (px < 0 || py < 0 || px >= 100 || py >= 100) return -1;
+    const step = geom(1).left || 100;
+    return Math.min(size - 1, Math.floor(py / step)) * size + Math.min(size - 1, Math.floor(px / step));
+  }
+  function dropTarget(e) {
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    let b = cellAt(e.clientX, e.clientY);
+    if (b === drag.idx || b < 0 || !isNeighbour(drag.idx, b)) {
+      if (Math.hypot(dx, dy) < inner.clientWidth / size * 0.3) return b === drag.idx ? -1 : b;
+      const [mx, my] = Math.abs(dx) > Math.abs(dy) ? [Math.sign(dx), 0] : [0, Math.sign(dy)];
+      const x = drag.idx % size + mx, y = ((drag.idx / size) | 0) + my;
+      b = x < 0 || y < 0 || x >= size || y >= size ? -1 : y * size + x;
+    }
+    return b;
+  }
+  const canDrop = b => b >= 0 && grid[b] && grid[drag.idx] && isNeighbour(drag.idx, b) && grid[b].v === grid[drag.idx].v;
+  function mark(b) {
+    for (const el of tiles.values()) el.classList.remove('target');
+    if (b >= 0 && canDrop(b)) tiles.get(grid[b].id).classList.add('target');
+  }
+  board.addEventListener('pointerdown', e => {
+    const t = e.target.closest('.tile'); if (!t || finished || drag) return;
+    e.preventDefault();
+    drag = { idx: +t.dataset.idx, x: e.clientX, y: e.clientY, el: t, moving: false };
+    board.setPointerCapture(e.pointerId);
+  });
+  board.addEventListener('pointermove', e => {
+    if (!drag) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (!drag.moving && Math.hypot(dx, dy) < 6) return;
+    if (!drag.moving) {
+      drag.moving = true; selected = -1;
+      drag.el.classList.remove('sel');
+      drag.el.style.transition = 'none'; drag.el.style.zIndex = 3;
+    }
+    drag.el.style.transform = `translate(${dx}px, ${dy}px) scale(1.06)`;
+    mark(dropTarget(e));
+  });
+  board.addEventListener('pointerup', e => {
+    if (!drag) return;
+    const d = drag, a = d.idx;
+    if (!d.moving) {
+      drag = null;
+      if (finished) return;
+      if (selected === -1 || selected === a) { selected = selected === a ? -1 : a; render(); return; }
+      const first = selected;
+      if (!merge(first, a)) { selected = a; render(); }
+      return;
+    }
+    const b = dropTarget(e);
+    mark(-1);
+    if (canDrop(b)) {
+      // Finish the move visually on top of the partner, then merge in place.
+      const ga = geom(a), gb = geom(b), w = inner.clientWidth / 100;
+      d.el.style.transition = 'transform .1s ease';
+      d.el.style.transform = `translate(${(gb.left - ga.left) * w}px, ${(gb.top - ga.top) * w}px)`;
+      setTimeout(() => { drag = null; merge(a, b, true); }, 100);
+      return;
+    }
+    drag = null;
+    d.el.style.transition = ''; d.el.style.transform = ''; d.el.style.zIndex = '';
+    if (b >= 0 && grid[b] && b !== a) merge(a, b);  // explains why it was refused
+    else shake(a);
+  });
+  board.addEventListener('pointercancel', () => {
+    if (!drag) return;
+    Object.assign(drag.el.style, { transition: '', transform: '', zIndex: '' });
+    mark(-1); drag = null;
+  });
+  // iOS Safari can still try to scroll the page during a drag.
+  board.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
+
+  // ---------- Wiring ----------
+  $('undoBtn').onclick = undo;
+  $('resetBtn').onclick = reset;
+  $('hintBtn').onclick = hint;
+  $('newBtn').onclick = startFree;
+  $('helpBtn').onclick = () => $('helpDlg').showModal();
+  $('helpOk').onclick = () => { $('helpDlg').close(); store.seenHelp = true; save(); };
+  $('winOk').onclick = () => $('winDlg').close();
+  $('shareBtn').onclick = share;
+  function setTab(m) {
+    $('tabDaily').classList.toggle('on', m === 'daily');
+    $('tabFree').classList.toggle('on', m === 'free');
+    $('levels').hidden = m !== 'free';
+    m === 'daily' ? startDaily() : startFree();
+  }
+  $('tabDaily').onclick = () => setTab('daily');
+  $('tabFree').onclick = () => setTab('free');
+  document.querySelectorAll('#levels [data-l]').forEach(b => {
+    b.classList.toggle('on', +b.dataset.l === store.level);
+    b.onclick = () => {
+      store.level = +b.dataset.l; save();
+      document.querySelectorAll('#levels [data-l]').forEach(x => x.classList.toggle('on', x === b));
+      startFree();
+    };
+  });
+  document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key === 'z') { e.preventDefault(); undo(); } });
+
+  setTab('daily');
+  if (!store.seenHelp) setTimeout(() => $('helpDlg').showModal(), 300);
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+  window.__unio = { generate, solve, merge, get grid() { return grid; }, get size() { return size; } };
+}
+</script>
+</body>
+</html>
